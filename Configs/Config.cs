@@ -22,6 +22,10 @@ public class Config : IConfig
     [Description("Разгрузка сервера: быстрая сборка схематиков (поиск блоков по индексу вместо полного перебора на каждый блок — у схематика на 5000 блоков это сотни мс кадра). false — как раньше")]
     public bool FastSchematicBuild { get; set; } = false;
 
+    /// <summary>Пульты на схематиках: группы «ИО:…» переключают каналы «@…» (свет, светящиеся грани, роторы) по E.</summary>
+    [Description("Пульты на схематиках: рычаги, вентили и кнопки (группы «ИО:вид:канал») по E включают и выключают свет, лампы и вращение роторов в группах «@канал». false — выключено")]
+    public bool InteractiveControls { get; set; } = false;
+
     [Description("\n" +
                  "# ------------------------------Actions on event------------------------------\n" +
                  "# Below is the list of in-game events that you can use to call certain action.\n" +

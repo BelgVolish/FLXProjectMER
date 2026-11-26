@@ -81,6 +81,8 @@ public class ProjectMER : Plugin<Config>
         Exiled.Events.Handlers.Server.WaitingForPlayers += _ev.OnServerWaitingForPlayersAction;
         Exiled.Events.Handlers.Server.WaitingForPlayers += _ev.OnServerWaitingForPlayersGeneric;
 
+        Features.Interactions.SchematicControls.Register();
+
         _harmony = new($"michal78900.mapEditorReborn-{DateTime.Now.Ticks}");
         _harmony.PatchAll();
 
