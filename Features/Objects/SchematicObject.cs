@@ -113,7 +113,10 @@ public class SchematicObject : MonoBehaviour
 
         try
         {
-            CreateRecursiveFromID(data.RootObjectId, data.Blocks, transform);
+            if (ProjectMER.Singleton.Config?.FastSchematicBuild == true)
+                CreateFast(data.RootObjectId, data.Blocks);
+            else
+                CreateRecursiveFromID(data.RootObjectId, data.Blocks, transform);
         }
         catch (Exception ex)
         {
@@ -141,6 +144,43 @@ public class SchematicObject : MonoBehaviour
         Schematic.OnSchematicSpawned(new(this, Name, shouldBeOptimized));
 
         return this;
+    }
+
+    /// <summary>То же, что CreateRecursiveFromID (тот же порядок блоков, пути и пропуски детей вложенных схематиков), но за O(N): индексы строятся один раз.</summary>
+    private void CreateFast(int rootId, List<SchematicBlockData> blocks)
+    {
+        Dictionary<int, SchematicBlockData> byId = new(blocks.Count);
+        Dictionary<int, List<SchematicBlockData>> children = new();
+        HashSet<int> schematicIds = new();
+        foreach (SchematicBlockData b in blocks)
+        {
+            if (!byId.ContainsKey(b.ObjectId))
+                byId[b.ObjectId] = b;                                    // Find берёт первый с таким id
+            if (!children.TryGetValue(b.ParentId, out List<SchematicBlockData> list))
+                children[b.ParentId] = list = new List<SchematicBlockData>();
+            list.Add(b);
+            if (b.BlockType == BlockType.Schematic)
+                schematicIds.Add(b.ObjectId);
+        }
+
+        void Build(int id, Transform parent, string currentPath)
+        {
+            byId.TryGetValue(id, out SchematicBlockData? blockData);
+            Transform t = CreateObject(blockData, parent, currentPath) ?? transform;
+            if (!children.TryGetValue(id, out List<SchematicBlockData> kids))
+                return;
+
+            bool skip = schematicIds.Contains(id);                       // дети вложенного схематика не строятся (как parentSchematics.Contains)
+            for (int i = 0; i < kids.Count; i++)
+            {
+                if (skip)
+                    continue;
+
+                Build(kids[i].ObjectId, t, i + (string.IsNullOrEmpty(currentPath) ? "" : " " + currentPath));
+            }
+        }
+
+        Build(rootId, transform, "");
     }
 
     private void CreateRecursiveFromID(int id, List<SchematicBlockData> blocks, Transform parentGameObject, string currentPath = "")

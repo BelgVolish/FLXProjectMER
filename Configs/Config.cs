@@ -18,6 +18,10 @@ public class Config : IConfig
     [Description("Whether the object will be auto selected when spawning it.")]
     public bool AutoSelect { get; set; } = true;
 
+    /// <summary>Быстрая сборка схематика: блоки и их дети ищутся по заранее построенному индексу, а не перебором всего списка на каждый блок.</summary>
+    [Description("Разгрузка сервера: быстрая сборка схематиков (поиск блоков по индексу вместо полного перебора на каждый блок — у схематика на 5000 блоков это сотни мс кадра). false — как раньше")]
+    public bool FastSchematicBuild { get; set; } = false;
+
     [Description("\n" +
                  "# ------------------------------Actions on event------------------------------\n" +
                  "# Below is the list of in-game events that you can use to call certain action.\n" +
