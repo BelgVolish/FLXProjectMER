@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AdminToys;
 using Exiled.API.Features;
+using MEC;
 using Mirror;
 using ProjectMER.Events.Handlers;
 using ProjectMER.Features.Enums;
@@ -111,6 +112,9 @@ public class SchematicObject : MonoBehaviour
 
         ObjectFromId = new(data.Blocks.Count + 1) { { data.RootObjectId, transform } };
 
+        if (shouldBeOptimized && ProjectMER.Singleton.Config?.HiddenBuildForOptimizer == true)
+            _hiddenBlocks = new(data.Blocks.Count);
+
         try
         {
             if (ProjectMER.Singleton.Config?.FastSchematicBuild == true)
@@ -143,7 +147,29 @@ public class SchematicObject : MonoBehaviour
 
         Schematic.OnSchematicSpawned(new(this, Name, shouldBeOptimized));
 
+        if (_hiddenBlocks != null)
+            Timing.CallDelayed(HiddenBuildFallbackSeconds, RevealHiddenBlocks);
+
         return this;
+    }
+
+    /// <summary>Скрытая сборка: показать игрокам блоки, оставшиеся на сервере, родителей раньше детей. Зовёт MERO после разбора (SendMessage), запасной вызов — через <see cref="HiddenBuildFallbackSeconds"/> с после спавна.</summary>
+    public void RevealHiddenBlocks()
+    {
+        if (_hiddenBlocks == null)
+            return;
+
+        List<NetworkIdentity> hidden = _hiddenBlocks;
+        _hiddenBlocks = null;
+        foreach (NetworkIdentity identity in hidden)
+        {
+            if (identity == null || identity.visible != Visibility.ForceHidden)
+                continue;
+
+            identity.visible = Visibility.Default;
+            if (NetworkServer.spawned.TryGetValue(identity.netId, out NetworkIdentity spawned) && spawned == identity)
+                NetworkServer.RebuildObservers(identity, false);
+        }
     }
 
     /// <summary>То же, что CreateRecursiveFromID (тот же порядок блоков, пути и пропуски детей вложенных схематиков), но за O(N): индексы строятся один раз.</summary>
@@ -216,6 +242,12 @@ public class SchematicObject : MonoBehaviour
         try
         {
             gameObject = block.Create(this, parentTransform);
+            if (_hiddenBlocks != null && gameObject.TryGetComponent(out NetworkIdentity identity))
+            {
+                identity.visible = Visibility.ForceHidden;
+                _hiddenBlocks.Add(identity);
+            }
+
             NetworkServer.Spawn(gameObject);
         }
         catch (Exception ex)
@@ -439,6 +471,11 @@ public class SchematicObject : MonoBehaviour
     private readonly List<NetworkIdentity> _networkIdentities = [];
     private readonly List<AdminToyBase> _adminToyBases = [];
     private readonly Dictionary<GameObject, RuntimeAnimatorController> _animators = [];
+
+    /// <summary>Через сколько секунд после спавна скрытые блоки показываются, если MERO не прислал сигнал.</summary>
+    public const float HiddenBuildFallbackSeconds = 2f;
+
+    private List<NetworkIdentity>? _hiddenBlocks;
 
     private static readonly Dictionary<string, Dictionary<int, SerializableRigidbody>> RigidbodyCache = new();
     private static readonly Dictionary<string, RuntimeAnimatorController> AnimatorControllerCache = new();

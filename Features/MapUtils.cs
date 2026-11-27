@@ -176,27 +176,47 @@ public static class MapUtils
         }
     }
 
+    private const long MaxCachedSchematicBytes = 1L << 20;
+    private const long MaxCachedSchematicTotalBytes = 64L << 20;
+    private static readonly object SchematicCacheLock = new();
+    private static readonly Dictionary<string, string> SchematicDirByName = new();
+    private static readonly Dictionary<string, (DateTime WriteTime, long Length, SchematicObjectDataList Data)> ParsedSchematics = new();
+    private static long _parsedSchematicBytes;
+
     public static SchematicObjectDataList GetSchematicDataByName(string schematicName)
     {
         SchematicObjectDataList data;
         string? schematicDirPath = null;
+        bool useCache = ProjectMER.Singleton?.Config?.CacheSchematics == true;
 
         Log.Debug($"[GetSchematicDataByName] Поиск схематика: {schematicName}");
 
-        foreach (string ownerDirectory in Directory.GetDirectories(ProjectMER.SchematicsDir))
+        if (useCache)
         {
-            foreach (string? schematicDirectory in Directory.GetDirectories(ownerDirectory))
+            lock (SchematicCacheLock)
             {
-                string name = Path.GetFileName(schematicDirectory);
-                if (name is null || name != schematicName)
-                    continue;
-
-                schematicDirPath = schematicDirectory;
-                break;
+                if (SchematicDirByName.TryGetValue(schematicName, out string cachedDir) && Directory.Exists(cachedDir))
+                    schematicDirPath = cachedDir;
             }
+        }
 
-            if (schematicDirPath != null)
-                break;
+        if (schematicDirPath == null)
+        {
+            foreach (string ownerDirectory in Directory.GetDirectories(ProjectMER.SchematicsDir))
+            {
+                foreach (string? schematicDirectory in Directory.GetDirectories(ownerDirectory))
+                {
+                    string name = Path.GetFileName(schematicDirectory);
+                    if (name is null || name != schematicName)
+                        continue;
+
+                    schematicDirPath = schematicDirectory;
+                    break;
+                }
+
+                if (schematicDirPath != null)
+                    break;
+            }
         }
 
         if (schematicDirPath == null)
@@ -236,6 +256,19 @@ public static class MapUtils
             throw new FileNotFoundException(error);
         }
 
+        FileInfo? jsonInfo = null;
+        if (useCache)
+        {
+            jsonInfo = new FileInfo(schematicJsonPath);
+            lock (SchematicCacheLock)
+            {
+                SchematicDirByName[schematicName] = schematicDirPath;
+                if (ParsedSchematics.TryGetValue(schematicJsonPath, out var cached) &&
+                    cached.WriteTime == jsonInfo.LastWriteTimeUtc && cached.Length == jsonInfo.Length)
+                    return cached.Data;
+            }
+        }
+
         string jsonText = File.ReadAllText(schematicJsonPath);
 
         try
@@ -243,6 +276,8 @@ public static class MapUtils
             data = Utf8Json.JsonSerializer.Deserialize<SchematicObjectDataList>(jsonText);
             data.Path = schematicDirPath;
             Log.Debug($"[GetSchematicDataByName] Схематик загружен: {schematicName}");
+            if (jsonInfo != null)
+                CacheParsedSchematic(schematicJsonPath, jsonInfo, data);
         }
         catch (Utf8Json.JsonParsingException e)
         {
@@ -252,6 +287,25 @@ public static class MapUtils
         }
 
         return data;
+    }
+
+    /// <summary>Запоминает разобранный схематик, пока он и весь кэш укладываются в лимиты размера.</summary>
+    private static void CacheParsedSchematic(string jsonPath, FileInfo info, SchematicObjectDataList data)
+    {
+        lock (SchematicCacheLock)
+        {
+            if (ParsedSchematics.TryGetValue(jsonPath, out var old))
+            {
+                _parsedSchematicBytes -= old.Length;
+                ParsedSchematics.Remove(jsonPath);
+            }
+
+            if (info.Length > MaxCachedSchematicBytes || _parsedSchematicBytes + info.Length > MaxCachedSchematicTotalBytes)
+                return;
+
+            ParsedSchematics[jsonPath] = (info.LastWriteTimeUtc, info.Length, data);
+            _parsedSchematicBytes += info.Length;
+        }
     }
 
     public static string[] GetAvailableSchematicNames() => FileExtensions.GetAllSchematicJsonFiles()
