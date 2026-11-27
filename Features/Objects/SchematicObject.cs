@@ -147,10 +147,44 @@ public class SchematicObject : MonoBehaviour
 
         Schematic.OnSchematicSpawned(new(this, Name, shouldBeOptimized));
 
+        if (!shouldBeOptimized && ProjectMER.Singleton.Config?.FreezeSchematicBlocks?.Contains(Name) == true)
+            FreezeBlocks();
+
         if (_hiddenBlocks != null)
             Timing.CallDelayed(HiddenBuildFallbackSeconds, RevealHiddenBlocks);
 
         return this;
+    }
+
+    /// <summary>Сделать статичными все тои схематика, кроме корня и частей под аниматором или Rigidbody: позиция блока синхронизируется относительно сетевого родителя, поэтому схематик целиком двигается за корень.</summary>
+    public void FreezeBlocks()
+    {
+        AdminToyBase[] toys = GetComponentsInChildren<AdminToyBase>(true);
+        int frozen = 0;
+        foreach (AdminToyBase toy in toys)
+        {
+            if (toy.transform == transform || IsMovedByUnity(toy.transform))
+                continue;
+
+            toy.NetworkIsStatic = true;
+            frozen++;
+        }
+
+        Log.Info($"[FreezeBlocks] {Name}: статичными стали {frozen} из {toys.Length} тоев");
+    }
+
+    private bool IsMovedByUnity(Transform block)
+    {
+        for (Transform t = block; t != null; t = t.parent)
+        {
+            if (t.TryGetComponent(out Animator _) || t.TryGetComponent(out Rigidbody _))
+                return true;
+
+            if (t == transform)
+                break;
+        }
+
+        return false;
     }
 
     /// <summary>Скрытая сборка: показать игрокам блоки, оставшиеся на сервере, родителей раньше детей. Зовёт MERO после разбора (SendMessage), запасной вызов — через <see cref="HiddenBuildFallbackSeconds"/> с после спавна.</summary>
