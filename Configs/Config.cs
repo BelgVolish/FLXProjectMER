@@ -34,10 +34,6 @@ public class Config : IConfig
     [Description("Разгрузка сервера: блоки схематиков, которые оптимизирует MERO, не рассылаются игрокам до разбора — MERO показывает только то, что оставил на сервере (запасной показ — через 2 с). Убирает двойную пересылку каждого блока при спавне. Нужен MERO с сигналом RevealHiddenBlocks. false — как раньше")]
     public bool HiddenBuildForOptimizer { get; set; } = false;
 
-    /// <summary>Кэш поиска комнаты по коллайдеру в TryRaycastRoom: компоненты родителей ищутся один раз на коллайдер, свойства читаются каждый раз.</summary>
-    [Description("Разгрузка сервера: в поиске комнаты лучом (TryRaycastRoom) запоминать для каждого коллайдера найденные у родителей компоненты — без четырёх проходов по иерархии на каждый вызов. Сама комната читается каждый раз. false — как раньше")]
-    public bool CacheRoomRaycast { get; set; } = false;
-
     [Description("\n" +
                  "# ------------------------------Actions on event------------------------------\n" +
                  "# Below is the list of in-game events that you can use to call certain action.\n" +
