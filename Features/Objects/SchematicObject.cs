@@ -201,8 +201,9 @@ public class SchematicObject : MonoBehaviour
                 continue;
 
             identity.visible = Visibility.Default;
+            // initialize: true — без менеджера видимости (NetworkServer.aoi) пересборка с false никого не добавляет, и блоки не доходили до игроков на сервере
             if (NetworkServer.spawned.TryGetValue(identity.netId, out NetworkIdentity spawned) && spawned == identity)
-                NetworkServer.RebuildObservers(identity, false);
+                NetworkServer.RebuildObservers(identity, true);
         }
     }
 
