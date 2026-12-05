@@ -30,7 +30,7 @@ public static class MapUtils
 
         if (LoadedMaps.TryGetValue(mapName, out map))
             map.Merge(UntitledMap);
-        else if (TryGetMapData(mapName, out map))
+        else if (FileExtensions.FindMap(mapName) != null && TryGetMapData(mapName, out map))
             map.Merge(UntitledMap);
         else
             map = new MapSchematic(mapName).Merge(UntitledMap);
@@ -120,26 +120,11 @@ public static class MapUtils
     {
         MapSchematic map;
 
-        string? foundPath = null;
-        List<string> allMaps = FileExtensions.GetAllMaps();
-        
-        Log.Debug($"[GetMapData] Поиск карты '{mapName}' среди {allMaps.Count} файлов");
-        
-        foreach (string? mapFile in allMaps)
-        {
-            string name = Path.GetFileName(mapFile);
-            if (name != $"{mapName}.yml")
-                continue;
-
-            foundPath = mapFile;
-            break;
-        }
-
+        string? foundPath = FileExtensions.FindMap(mapName);
         if (foundPath == null)
         {
             string error = $"Failed to load map data: File {mapName}.yml does not exist!";
             Log.Error($"[GetMapData] {error}");
-            Log.Debug($"[GetMapData] Доступные карты: {string.Join(", ", allMaps.Select(Path.GetFileNameWithoutExtension))}");
             throw new FileNotFoundException(error);
         }
 

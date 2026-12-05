@@ -13,6 +13,13 @@ public static class FileExtensions
         return mapsPaths;
     }
 
+    /// <summary>
+    ///     Файл карты по имени. Одноимённых в разных папках бывает несколько (<c>mp save</c> пишет копию в UNSORTED) — берётся самая свежая.
+    /// </summary>
+    /// <returns>Путь к файлу или <see langword="null" />, если карты нет.</returns>
+    public static string? FindMap(string mapName)
+        => GetAllMaps().Where(x => Path.GetFileName(x) == $"{mapName}.yml").OrderByDescending(x => File.GetLastWriteTimeUtc(x).Ticks / TimeSpan.TicksPerSecond).FirstOrDefault();      // до секунды: копии из одного git checkout различаются долями секунды, при равенстве — прежний порядок папок
+
     public static List<string> GetAllSchematicDirectories()
     {
         List<string> schematicPaths = new();
